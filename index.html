@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      // Aplica el tema guardado antes del primer frame (misma regla que next-themes en main.tsx).
+      try {
+        var t = localStorage.getItem("leetminder-theme");
+        if (t === "dark" || ((!t || t === "system") && matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.classList.add("dark");
+        }
+      } catch (e) {}
+    </script>
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LeetMinder</title>
+    <style>
+      /* Splash de arranque: visible desde el primer frame, lo retira useHideSplash. */
+      html, body { margin: 0; height: 100%; background: transparent; }
+      #splash {
+        --splash-bg: #eaf4f1;
+        --splash-fg: #3f3f3f;
+        --splash-glow-opacity: 0.45;
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        isolation: isolate;
+        border-radius: 41px;
+        background: var(--splash-bg);
+        color: var(--splash-fg);
+        font-family: "Inter Variable", "Inter", system-ui, sans-serif;
+        transition: opacity 300ms ease;
+        user-select: none;
+        cursor: default;
+      }
+      html.dark #splash { --splash-bg: #141615; --splash-fg: #e6e8e7; --splash-glow-opacity: 0.35; }
+      #splash::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        left: 40%;
+        top: 36%;
+        width: 820px;
+        height: 900px;
+        border-radius: 9999px;
+        background: #45d6a0;
+        opacity: var(--splash-glow-opacity);
+        filter: blur(220px);
+        pointer-events: none;
+        animation: splash-breathe 2.4s ease-in-out infinite;
+      }
+      #splash.splash-hide { opacity: 0; pointer-events: none; }
+      .splash-content {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 14px;
+        pointer-events: none;
+        animation: splash-enter 500ms ease-out both;
+      }
+      .splash-title { margin: 0; font-size: 36px; line-height: 1.2; font-weight: 700; }
+      .splash-dots { display: flex; gap: 8px; }
+      .splash-dots span {
+        width: 9px;
+        height: 9px;
+        border-radius: 9999px;
+        background: #45d6a0;
+        animation: splash-pulse 1s ease-in-out infinite;
+      }
+      .splash-dots span:nth-child(2) { animation-delay: 150ms; }
+      .splash-dots span:nth-child(3) { animation-delay: 300ms; }
+      @keyframes splash-enter {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: none; }
+      }
+      @keyframes splash-pulse {
+        0%, 80%, 100% { opacity: 0.3; transform: scale(0.75); }
+        40% { opacity: 1; transform: scale(1); }
+      }
+      @keyframes splash-breathe {
+        0%, 100% { transform: scale(1); opacity: var(--splash-glow-opacity); }
+        50% { transform: scale(1.08); opacity: calc(var(--splash-glow-opacity) * 1.25); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash::before, .splash-content, .splash-dots span { animation: none; }
+        .splash-dots span { opacity: 0.6; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="root"></div>
+    <div id="splash" data-tauri-drag-region role="status" aria-busy="true" aria-label="Cargando">
+      <div class="splash-content">
+        <h1 class="splash-title">LeetMinder</h1>
+        <div class="splash-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
