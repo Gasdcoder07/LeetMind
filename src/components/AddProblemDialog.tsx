@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PlusIcon } from "lucide-react";
+import { FlagIcon, PlusIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -108,6 +108,7 @@ export function AddProblemDialog({ open, onOpenChange: setOpen }: Props) {
               <Label>Prioridad</Label>
               <SimpleSelect
                 ariaLabel="Prioridad"
+                icon={FlagIcon}
                 className="dark:bg-transparent"
                 value={String(priority)}
                 onChange={(v) => setPriority(Number(v) as Priority)}

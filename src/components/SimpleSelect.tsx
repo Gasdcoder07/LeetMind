@@ -1,4 +1,5 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface Option {
@@ -22,6 +23,8 @@ interface Props {
   /** Texto del trigger cuando `value` es `emptyValue` (p. ej. "Dificultad" en vez de "Todas"). */
   emptyLabel?: string;
   emptyValue?: string;
+  /** Icono a la izquierda para reconocer el control de un vistazo sin leer la etiqueta. */
+  icon?: LucideIcon;
 }
 
 /** Select de una sola opción con etiquetas, sobre el Select de shadcn. */
@@ -35,6 +38,7 @@ export function SimpleSelect({
   active = false,
   emptyLabel,
   emptyValue,
+  icon: Icon,
 }: Props) {
   return (
     // modal={false}: un filtro no necesita bloquear el scroll ni volver inerte la página;
@@ -52,6 +56,17 @@ export function SimpleSelect({
           className,
         )}
       >
+        {Icon && (
+          <Icon
+            aria-hidden
+            strokeWidth={2.25}
+            className={cn(
+              "size-3.5! text-muted-foreground transition-colors duration-200",
+              variant === "pill" && "size-4!",
+              active && "text-primary",
+            )}
+          />
+        )}
         {/* Ancho estable: todas las etiquetas posibles ocupan la misma celda de la grid
             (invisibles), así el trigger mide lo que la más larga y no salta al cambiar. */}
         <span className="grid min-w-0 flex-1">

@@ -1,3 +1,4 @@
+import { FlagIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -55,6 +56,7 @@ export function EditProblemDialog({ problem, onClose, getAnchor }: Props) {
             <Label>Prioridad</Label>
             <SimpleSelect
               ariaLabel="Prioridad"
+              icon={FlagIcon}
               className="dark:bg-transparent"
               value={String(priority)}
               onChange={(v) => setPriority(Number(v) as Priority)}

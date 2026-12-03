@@ -261,11 +261,6 @@ export function ProblemList({ problems, isLoading, statusFilter, hasFilters, emp
           />
         ))}
       </ul>
-      <p className="-mt-3 hidden animate-blur-in px-2 text-xs text-muted-foreground sm:block">
-        <kbd className="font-sans">j</kbd>/<kbd className="font-sans">k</kbd> moverse · <kbd className="font-sans">x</kbd> resolver ·{" "}
-        <kbd className="font-sans">Enter</kbd> abrir · <kbd className="font-sans">e</kbd> editar · <kbd className="font-sans">a</kbd> archivar ·{" "}
-        <kbd className="font-sans">/</kbd> buscar · <kbd className="font-sans">Ctrl+N</kbd> añadir
-      </p>
       <EditProblemDialog
         problem={editing}
         onClose={() => setEditing(null)}

@@ -7,12 +7,32 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencias y builds
 node_modules
 dist
 dist-ssr
+coverage
 *.local
+.env
+.env.*
+!.env.example
 
-# Editor directories and files
+# Salida de tsc (tsconfig.node.json es composite y emite junto a vite.config.ts)
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas
+
+# Base de datos local
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Editor
 .vscode/*
 !.vscode/extensions.json
 .idea
@@ -22,3 +42,17 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Archivos de asistentes de IA
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+AGENTS.md
+GEMINI.md
+.gemini/
+.codex/
+.cursor/
+.cursorrules
+.windsurfrules
+.github/copilot-instructions.md
+.aider*

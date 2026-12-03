@@ -1,4 +1,4 @@
-import { XIcon } from "lucide-react";
+import { ArrowUpDownIcon, CircleCheckIcon, FlagIcon, GaugeIcon, TagIcon, XIcon } from "lucide-react";
 import { useTags } from "@/lib/api";
 import type { Difficulty, Priority, ProblemFilter, SortBy, Status } from "@/lib/types";
 import { SimpleSelect } from "./SimpleSelect";
@@ -29,6 +29,7 @@ export function Filters({ filter, onChange }: Props) {
         <SimpleSelect
           variant="chip"
           ariaLabel="Estado"
+          icon={CircleCheckIcon}
           active={filter.status !== "todo"}
           value={orAll(filter.status)}
           onChange={(v) => set({ status: fromAll<Status>(v) })}
@@ -37,6 +38,7 @@ export function Filters({ filter, onChange }: Props) {
         <SimpleSelect
           variant="chip"
           ariaLabel="Dificultad"
+          icon={GaugeIcon}
           active={!!filter.difficulty}
           emptyLabel="Dificultad"
           emptyValue={ALL}
@@ -47,6 +49,7 @@ export function Filters({ filter, onChange }: Props) {
         <SimpleSelect
           variant="chip"
           ariaLabel="Prioridad"
+          icon={FlagIcon}
           active={filter.priority !== undefined}
           emptyLabel="Prioridad"
           emptyValue={ALL}
@@ -57,6 +60,7 @@ export function Filters({ filter, onChange }: Props) {
         <SimpleSelect
           variant="chip"
           ariaLabel="Tag"
+          icon={TagIcon}
           active={!!filter.tag}
           emptyLabel="Tag"
           emptyValue={ALL}
@@ -78,6 +82,7 @@ export function Filters({ filter, onChange }: Props) {
           <SimpleSelect
             variant="chip"
             ariaLabel="Orden"
+            icon={ArrowUpDownIcon}
             value={filter.sort}
             onChange={(v) => set({ sort: v as SortBy })}
             options={SORT_OPTIONS}
