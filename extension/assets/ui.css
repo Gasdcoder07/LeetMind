@@ -1,0 +1,29 @@
+/* Estilos compartidos del popup y las opciones. */
+:root {
+  color-scheme: light dark;
+  --bg: #fff; --fg: #1a1a1a; --muted: #6b6b6b; --border: #d9d9d9;
+  --accent: #ffa116; --ok: #1f9d4c; --err: #d63a36;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1e1e1e; --fg: #eee; --muted: #a0a0a0; --border: #3a3a3a; }
+}
+body { margin: 0; background: var(--bg); color: var(--fg); }
+h1 { font-size: 15px; margin: 0 0 8px; }
+label { display: block; font-weight: 600; margin: 10px 0 4px; }
+input, select, textarea {
+  width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg);
+}
+textarea { resize: vertical; min-height: 56px; }
+button {
+  font: inherit; font-weight: 600; padding: 7px 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--bg); color: var(--fg);
+}
+button.primary { background: var(--accent); border-color: var(--accent); color: #1a1a1a; }
+button:disabled { opacity: .6; cursor: default; }
+.row { display: flex; gap: 8px; margin-top: 12px; }
+.muted { color: var(--muted); }
+.ok { color: var(--ok); }
+.err { color: var(--err); }
+.mono { font-family: ui-monospace, monospace; }

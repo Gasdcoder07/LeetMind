@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "visible": false,
         "title": "LeetMinder",
         "width": 960,
         "height": 720,
@@ -25,6 +26,13 @@
     ],
     "security": {
       "csp": null
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["leetminder"]
+      }
     }
   },
   "bundle": {

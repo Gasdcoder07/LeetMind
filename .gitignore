@@ -22,6 +22,10 @@ coverage
 vite.config.js
 vite.config.d.ts
 
+# Extensión (WXT)
+extension/.output
+extension/.wxt
+
 # Rust / Tauri
 src-tauri/target/
 src-tauri/gen/schemas
@@ -56,3 +60,7 @@ GEMINI.md
 .windsurfrules
 .github/copilot-instructions.md
 .aider*
+
+# Documentos de contexto de trabajo y pendientes
+docs/REQUISITOS.md
+docs/PENDIENTES.md

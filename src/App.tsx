@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { AlertCircleIcon, RefreshCwIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,17 +7,25 @@ import { AddProblemDialog } from "@/components/AddProblemDialog";
 import { clearFilters, Filters, hasActiveFilters } from "@/components/Filters";
 import { ProblemList } from "@/components/ProblemList";
 import { SearchPalette } from "@/components/SearchPalette";
+import { SettingsDialog } from "@/components/SettingsDialog";
+import { SyncButton } from "@/components/SyncButton";
 import { StreakBadge } from "@/components/StreakBadge";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { useProblems, useProblemsChangedListener, useRetryMetadata } from "@/lib/api";
+import { useProblems, useProblemsChangedListener, useRetryMetadata, useSettings, useSyncNow, useSyncStatus } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import { computeStats } from "@/lib/stats";
+import { syncResultMessage } from "@/lib/sync";
 import { dialogOpen, isTypingTarget } from "@/lib/keyboard";
 import type { Problem, ProblemFilter } from "@/lib/types";
 import { useHideSplash } from "@/hooks/useSplash";
 import { WindowShell } from "@/components/WindowShell";
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** Número que, al cambiar, se funde con un blur suave (cambia su `key`); el texto de alrededor no se anima. */
+const Count = ({ n }: { n: number }) => (
+  <span key={n} className="inline-block animate-count-in">
+    {n}
+  </span>
+);
 
 export default function App() {
   useProblemsChangedListener();
@@ -31,6 +39,11 @@ export default function App() {
   const stats = useMemo(() => computeStats(all), [all]);
   const retry = useRetryMetadata();
   const missing = problems.filter((p) => !p.metadataOk).length;
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { data: settings } = useSettings();
+  const { data: syncStatus } = useSyncStatus();
+  const syncNow = useSyncNow();
 
   const [searchOpen, setSearchOpen] = useState(false);
   /** Problema elegido en la paleta que la lista debe seleccionar (`n` distingue repeticiones). */
@@ -63,15 +76,22 @@ export default function App() {
       : "Aquí no hay nada todavía.";
 
   const statusTotal = filter.status ? stats.byStatus[filter.status] : all.length;
-  const subtitle = hasFilters
-    ? `${problems.length} de ${statusTotal}`
-    : [
-        plural(stats.byStatus.todo, "pendiente", "pendientes"),
-        plural(stats.byStatus.solved, "resuelto", "resueltos"),
-        stats.byStatus.archived > 0 ? plural(stats.byStatus.archived, "archivado", "archivados") : null,
-      ]
-        .filter(Boolean)
-        .join(" · ");
+  const subtitle = hasFilters ? (
+    <>
+      <Count n={problems.length} /> de <Count n={statusTotal} />
+    </>
+  ) : (
+    [
+      { key: "todo", n: stats.byStatus.todo, one: "pendiente", many: "pendientes" },
+      { key: "solved", n: stats.byStatus.solved, one: "resuelto", many: "resueltos" },
+      ...(stats.byStatus.archived > 0 ? [{ key: "archived", n: stats.byStatus.archived, one: "archivado", many: "archivados" }] : []),
+    ].map(({ key, n, one, many }, i) => (
+      <Fragment key={key}>
+        {i > 0 && " · "}
+        <Count n={n} /> {n === 1 ? one : many}
+      </Fragment>
+    ))
+  );
 
   return (
     <WindowShell>
@@ -84,7 +104,7 @@ export default function App() {
               </h1>
               <StreakBadge streak={stats.streak} ready={!allLoading} />
             </div>
-            <p key={subtitle} data-tauri-drag-region className="mt-1 animate-blur-in text-base text-muted-foreground tabular-nums">
+            <p data-tauri-drag-region className="mt-1 animate-blur-in text-base text-muted-foreground tabular-nums">
               {subtitle}
             </p>
           </div>
@@ -105,6 +125,19 @@ export default function App() {
                 <RefreshCwIcon className={retry.isPending ? "animate-spin" : undefined} /> Reintentar metadatos ({missing})
               </Button>
             )}
+            <SyncButton
+              username={settings?.username ?? null}
+              status={syncStatus}
+              pending={syncNow.isPending}
+              onConfigure={() => setSettingsOpen(true)}
+              onSync={() =>
+                syncNow.mutate(undefined, {
+                  onSuccess: (n) => toast.success(syncResultMessage(n)),
+                  onError: (e) => toast.error(errorMessage(e)),
+                })
+              }
+            />
+            <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} onSaved={() => toast.success("Ajustes guardados")} />
             <ThemeToggle />
             <AddProblemDialog open={addOpen} onOpenChange={setAddOpen} />
           </div>

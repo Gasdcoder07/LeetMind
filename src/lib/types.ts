@@ -47,9 +47,39 @@ export interface AddProblemInput {
   note?: string;
 }
 
+/** Ajustes guardados en Rust (`settings.rs`). */
+export interface Settings {
+  /** Username público de LeetCode; `null` desactiva la sincronización. */
+  username: string | null;
+  syncIntervalMin: number;
+  notifyEnabled: boolean;
+  /** Hora local "HH:MM". */
+  notifyTime: string;
+  /** Sugerencias por notificación (1 a 3). */
+  notifyCount: number;
+  autostart: boolean;
+}
+
+/** Datos para emparejar la extensión con la API local (`server.rs`). */
+export interface PairingInfo {
+  token: string;
+  port: number;
+  /** `false` si el puerto estaba ocupado al arrancar. */
+  listening: boolean;
+}
+
+/** Estado de la sincronización (`sync.rs`), emitido en el evento `sync-status`. */
+export interface SyncStatus {
+  running: boolean;
+  lastAt: number | null;
+  lastOkAt: number | null;
+  lastError: string | null;
+  lastSolved: number;
+}
+
 /** Error serializado desde Rust (`AppError`). */
 export interface AppError {
-  kind: "duplicate" | "invalid" | "not_found" | "unknown_problem" | "db";
+  kind: "duplicate" | "invalid" | "not_found" | "unknown_problem" | "db" | "network" | "user_not_found" | "settings" | "notify" | "unauthorized";
   message: string;
 }
 

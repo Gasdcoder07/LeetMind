@@ -102,6 +102,52 @@ pub fn parse_question_response(body: &serde_json::Value) -> Result<Option<Questi
     }
 }
 
+/// Envío aceptado reciente de un usuario (`recentAcSubmissionList`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcSubmission {
+    pub slug: String,
+    /// Segundos unix del envío.
+    pub timestamp: i64,
+}
+
+/// Límite de `recentAcSubmissionList`: LeetCode no devuelve más de 20 sin sesión.
+pub const RECENT_AC_LIMIT: i64 = 20;
+
+// `matchedUser` va en la misma petición para distinguir "usuario inexistente" de "sin envíos".
+const RECENT_AC_QUERY: &str = r#"
+query recentAc($username: String!, $limit: Int!) {
+  matchedUser(username: $username) { username }
+  recentAcSubmissionList(username: $username, limit: $limit) { titleSlug timestamp }
+}"#;
+
+/// Interpreta la respuesta de `recentAc`. `Ok(None)` = el usuario no existe.
+pub fn parse_recent_ac_response(body: &serde_json::Value) -> Result<Option<Vec<AcSubmission>>, LeetCodeError> {
+    // Usuario inexistente: LeetCode responde con `errors` y `matchedUser: null`.
+    if body.pointer("/data/matchedUser").is_some_and(|u| u.is_null()) {
+        return Ok(None);
+    }
+    if let Some(errors) = body.get("errors").filter(|e| !e.is_null()) {
+        return Err(LeetCodeError::BadResponse(errors.to_string()));
+    }
+    let list = match body.pointer("/data/recentAcSubmissionList") {
+        None => return Err(LeetCodeError::BadResponse("falta data.recentAcSubmissionList".into())),
+        Some(l) if l.is_null() => return Ok(Some(Vec::new())),
+        Some(l) => l.as_array().ok_or_else(|| LeetCodeError::BadResponse("recentAcSubmissionList no es una lista".into()))?,
+    };
+    list.iter()
+        .map(|s| {
+            let slug = s.get("titleSlug").and_then(|v| v.as_str());
+            // El timestamp llega como string ("1700000000"), pero aceptamos también número.
+            let ts = s.get("timestamp").and_then(|v| v.as_str().and_then(|t| t.parse().ok()).or_else(|| v.as_i64()));
+            match (slug, ts) {
+                (Some(slug), Some(timestamp)) => Ok(AcSubmission { slug: slug.to_string(), timestamp }),
+                _ => Err(LeetCodeError::BadResponse(format!("envío mal formado: {s}"))),
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
+}
+
 #[derive(Clone)]
 pub struct LeetCodeClient {
     http: reqwest::Client,
@@ -141,6 +187,18 @@ impl LeetCodeClient {
             .graphql(QUESTION_QUERY, json!({ "titleSlug": slug }), &problem_url(slug))
             .await?;
         parse_question_response(&body)
+    }
+
+    /// Últimos envíos aceptados (públicos) de `username`. `Ok(None)` si el usuario no existe.
+    pub async fn recent_ac(&self, username: &str) -> Result<Option<Vec<AcSubmission>>, LeetCodeError> {
+        let body = self
+            .graphql(
+                RECENT_AC_QUERY,
+                json!({ "username": username, "limit": RECENT_AC_LIMIT }),
+                &format!("https://leetcode.com/u/{username}/"),
+            )
+            .await?;
+        parse_recent_ac_response(&body)
     }
 }
 
@@ -231,6 +289,44 @@ mod tests {
         assert!(parse_question_response(&json!({ "errors": [{ "message": "rate limited" }] })).is_err());
     }
 
+    #[test]
+    fn parses_recent_ac_response() {
+        let body = json!({ "data": {
+            "matchedUser": { "username": "alguien" },
+            "recentAcSubmissionList": [
+                { "titleSlug": "two-sum", "timestamp": "1700000000" },
+                { "titleSlug": "lru-cache", "timestamp": 1700000500 }
+            ]
+        }});
+        assert_eq!(
+            parse_recent_ac_response(&body).unwrap().unwrap(),
+            vec![
+                AcSubmission { slug: "two-sum".into(), timestamp: 1_700_000_000 },
+                AcSubmission { slug: "lru-cache".into(), timestamp: 1_700_000_500 },
+            ]
+        );
+
+        let empty = json!({ "data": { "matchedUser": { "username": "x" }, "recentAcSubmissionList": [] } });
+        assert_eq!(parse_recent_ac_response(&empty).unwrap(), Some(vec![]));
+    }
+
+    #[test]
+    fn recent_ac_unknown_user_is_none() {
+        let body = json!({
+            "errors": [{ "message": "That user does not exist." }],
+            "data": { "matchedUser": null, "recentAcSubmissionList": null }
+        });
+        assert_eq!(parse_recent_ac_response(&body).unwrap(), None);
+    }
+
+    #[test]
+    fn recent_ac_malformed_is_error() {
+        assert!(parse_recent_ac_response(&json!({ "foo": 1 })).is_err());
+        assert!(parse_recent_ac_response(&json!({ "errors": [{ "message": "rate limited" }] })).is_err());
+        let bad = json!({ "data": { "matchedUser": {}, "recentAcSubmissionList": [{ "titleSlug": "x" }] } });
+        assert!(parse_recent_ac_response(&bad).is_err());
+    }
+
     /// Golpea la API real: `cargo test -- --ignored`.
     #[tokio::test]
     #[ignore]
@@ -239,5 +335,14 @@ mod tests {
         let q = c.question("two-sum").await.unwrap().unwrap();
         assert_eq!((q.question_frontend_id.as_str(), q.title.as_str(), q.difficulty.as_str()), ("1", "Two Sum", "Easy"));
         assert_eq!(c.question("no-existe-xyz-123").await.unwrap(), None);
+    }
+
+    /// Golpea la API real: `cargo test -- --ignored`.
+    #[tokio::test]
+    #[ignore]
+    async fn live_recent_ac() {
+        let c = LeetCodeClient::new();
+        assert!(c.recent_ac("leetcode").await.unwrap().is_some());
+        assert_eq!(c.recent_ac("no-existe-usuario-xyz-98765").await.unwrap(), None);
     }
 }

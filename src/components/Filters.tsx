@@ -24,8 +24,9 @@ export function Filters({ filter, onChange }: Props) {
   const set = (patch: Partial<ProblemFilter>) => onChange({ ...filter, ...patch });
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-start gap-2">
+      {/* El orden va aparte para que nunca baje solo a otra fila: si falta ancho, se envuelven los chips. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         <SimpleSelect
           variant="chip"
           ariaLabel="Estado"
@@ -78,16 +79,16 @@ export function Filters({ filter, onChange }: Props) {
             <XIcon className="size-3.5" /> Limpiar filtros
           </button>
         )}
-        <div className="ml-auto">
-          <SimpleSelect
-            variant="chip"
-            ariaLabel="Orden"
-            icon={ArrowUpDownIcon}
-            value={filter.sort}
-            onChange={(v) => set({ sort: v as SortBy })}
-            options={SORT_OPTIONS}
-          />
-        </div>
+      </div>
+      <div className="shrink-0">
+        <SimpleSelect
+          variant="chip"
+          ariaLabel="Orden"
+          icon={ArrowUpDownIcon}
+          value={filter.sort}
+          onChange={(v) => set({ sort: v as SortBy })}
+          options={SORT_OPTIONS}
+        />
       </div>
     </div>
   );

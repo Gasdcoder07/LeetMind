@@ -67,7 +67,7 @@ export function WindowShell({ children }: { children: ReactNode }) {
             <WindowButton label="Maximizar" onClick={() => win.toggleMaximize()}>
               <SquareIcon />
             </WindowButton>
-            <WindowButton label="Cerrar" onClick={() => win.close()} className="hover:bg-destructive/15 hover:text-destructive">
+            <WindowButton label="Cerrar (sigue en la bandeja)" onClick={() => win.close()} className="hover:bg-destructive/15 hover:text-destructive">
               <XIcon />
             </WindowButton>
           </div>

@@ -1,7 +1,7 @@
 //! Conexión SQLite, migraciones y repositorio de problemas.
 
 use crate::error::AppError;
-use crate::leetcode::QuestionMeta;
+use crate::leetcode::{AcSubmission, QuestionMeta};
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
 use rusqlite_migration::{Migrations, M};
 use serde::{Deserialize, Serialize};
@@ -335,6 +335,47 @@ impl Db {
         }
     }
 
+    /// Marca como resueltos los pendientes que aparecen en los envíos aceptados (RF10).
+    /// Usa la fecha del envío como `solved_at` e ignora los envíos anteriores a cuando se
+    /// agregó el problema (así se pueden guardar problemas ya resueltos para repasarlos).
+    /// Devuelve los ids marcados.
+    pub fn mark_solved_from_sync(&self, subs: &[AcSubmission]) -> Result<Vec<i64>, AppError> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let mut marked = Vec::new();
+        {
+            let mut stmt = tx.prepare(
+                "UPDATE problems SET status = 'solved', solved_at = ?2
+                 WHERE slug = ?1 AND status = 'todo' AND added_at <= ?2
+                 RETURNING id",
+            )?;
+            // El más antiguo primero: si hay varios envíos del mismo problema, cuenta el primero válido.
+            let mut sorted: Vec<&AcSubmission> = subs.iter().collect();
+            sorted.sort_by_key(|s| s.timestamp);
+            for s in sorted {
+                if let Some(id) = stmt.query_row(params![s.slug, s.timestamp], |r| r.get(0)).optional()? {
+                    marked.push(id);
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(marked)
+    }
+
+    /// Número de pendientes (para el ícono de la bandeja).
+    pub fn count_todo(&self) -> Result<i64, AppError> {
+        Ok(self.conn().query_row("SELECT COUNT(*) FROM problems WHERE status = 'todo'", [], |r| r.get(0))?)
+    }
+
+    /// Los `n` pendientes más prioritarios (y, a igual prioridad, los más antiguos),
+    /// para la notificación diaria (RF13).
+    pub fn suggestions(&self, n: usize) -> Result<Vec<Problem>, AppError> {
+        let filter = ProblemFilter { status: Some("todo".into()), sort: SortBy::Priority, ..Default::default() };
+        let mut todo = self.list(&filter)?;
+        todo.truncate(n);
+        Ok(todo)
+    }
+
     /// Tags que tienen al menos un problema, para el filtro.
     pub fn list_tags(&self) -> Result<Vec<Tag>, AppError> {
         let conn = self.conn();
@@ -537,6 +578,61 @@ mod tests {
 
         assert!(matches!(db.update(id, &ProblemPatch { status: Some("done".into()), ..Default::default() }), Err(AppError::Invalid(_))));
         assert!(matches!(db.update(999, &ProblemPatch::default()), Err(AppError::NotFound)));
+    }
+
+    fn ac(slug: &str, timestamp: i64) -> AcSubmission {
+        AcSubmission { slug: slug.into(), timestamp }
+    }
+
+    #[test]
+    fn sync_marks_only_todo_after_added() {
+        let db = seeded();
+        let added = db.get_by_slug("two-sum").unwrap().unwrap().added_at;
+        let lru = db.get_by_slug("lru-cache").unwrap().unwrap().id;
+        db.update(lru, &ProblemPatch { status: Some("archived".into()), ..Default::default() }).unwrap();
+
+        let marked = db
+            .mark_solved_from_sync(&[
+                ac("two-sum", added + 100),
+                ac("two-sum", added + 50),                       // otro envío: cuenta el más antiguo
+                ac("lru-cache", added + 10),                     // archivado: no se toca
+                ac("median-of-two-sorted-arrays", added - 3600), // anterior a cuando se agregó
+                ac("no-esta-en-la-lista", added + 10),
+            ])
+            .unwrap();
+
+        let two = db.get_by_slug("two-sum").unwrap().unwrap();
+        assert_eq!(marked, vec![two.id]);
+        assert_eq!(two.status, "solved");
+        assert_eq!(two.solved_at, Some(added + 50));
+        assert_eq!(db.get(lru).unwrap().unwrap().status, "archived");
+        assert_eq!(db.get_by_slug("median-of-two-sorted-arrays").unwrap().unwrap().status, "todo");
+
+        // Volver a sincronizar no cambia nada (ya está resuelto).
+        assert!(db.mark_solved_from_sync(&[ac("two-sum", added + 200)]).unwrap().is_empty());
+        assert_eq!(db.get_by_slug("two-sum").unwrap().unwrap().solved_at, Some(added + 50));
+    }
+
+    #[test]
+    fn counts_todo() {
+        let db = seeded();
+        assert_eq!(db.count_todo().unwrap(), 3);
+        let id = db.get_by_slug("two-sum").unwrap().unwrap().id;
+        db.update(id, &ProblemPatch { status: Some("solved".into()), ..Default::default() }).unwrap();
+        assert_eq!(db.count_todo().unwrap(), 2);
+    }
+
+    #[test]
+    fn suggestions_by_priority_only_todo() {
+        let db = seeded();
+        assert_eq!(slugs(&db.suggestions(2).unwrap()), ["lru-cache", "two-sum"]);
+        assert_eq!(db.suggestions(5).unwrap().len(), 3);
+
+        let id = db.get_by_slug("lru-cache").unwrap().unwrap().id;
+        db.update(id, &ProblemPatch { status: Some("solved".into()), ..Default::default() }).unwrap();
+        assert_eq!(slugs(&db.suggestions(3).unwrap()), ["two-sum", "median-of-two-sorted-arrays"]);
+
+        assert!(Db::open_in_memory().unwrap().suggestions(3).unwrap().is_empty());
     }
 
     #[test]

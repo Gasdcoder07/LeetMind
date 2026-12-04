@@ -18,15 +18,24 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite_migration = "2.9.0"
 rusqlite = { version = "0.43", features = ["bundled"] }
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
 thiserror = "2.0.21"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "http2"] }
+tauri-plugin-store = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+notify-rust = "4.19.0"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+tauri-plugin-autostart = "2"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio", "query"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
+getrandom = "0.4.3"
+tauri-plugin-deep-link = "2"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -38,4 +47,6 @@ panic = "abort"
 strip = true
 
 [dev-dependencies]
+http-body-util = "0.1.5"
 tokio = { version = "1.54.1", features = ["macros", "rt"] }
+tower = { version = "0.5.3", features = ["util"] }

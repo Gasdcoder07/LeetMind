@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { AddProblemInput, Problem, ProblemFilter, ProblemPatch, Tag } from "./types";
+import type { AddProblemInput, PairingInfo, Problem, ProblemFilter, ProblemPatch, Settings, SyncStatus, Tag } from "./types";
 import { problemUrl } from "./format";
 
 // --- wrappers de invoke() ---
@@ -16,6 +16,12 @@ export const api = {
   updateProblem: (id: number, patch: ProblemPatch) => invoke<Problem>("update_problem", { id, patch }),
   deleteProblem: (id: number) => invoke<void>("delete_problem", { id }),
   retryMetadata: () => invoke<number>("retry_metadata"),
+  getSettings: () => invoke<Settings>("get_settings"),
+  updateSettings: (settings: Settings) => invoke<Settings>("update_settings", { settings }),
+  syncNow: () => invoke<number>("sync_now"),
+  getSyncStatus: () => invoke<SyncStatus>("get_sync_status"),
+  getPairingInfo: () => invoke<PairingInfo>("get_pairing_info"),
+  regenerateToken: () => invoke<PairingInfo>("regenerate_token"),
   openProblem: (slug: string) => openUrl(problemUrl(slug)),
 };
 
@@ -24,6 +30,9 @@ export const api = {
 const keys = {
   problems: ["problems"] as const,
   tags: ["tags"] as const,
+  settings: ["settings"] as const,
+  syncStatus: ["syncStatus"] as const,
+  pairing: ["pairing"] as const,
 };
 
 // --- borrados diferidos (se pueden deshacer durante unos segundos) ---
@@ -206,4 +215,46 @@ export function useUpdateProblem() {
 export function useRetryMetadata() {
   const invalidate = useInvalidate();
   return useMutation({ mutationFn: api.retryMetadata, onSuccess: invalidate });
+}
+
+// --- ajustes y sincronización ---
+
+export function useSettings() {
+  return useQuery({ queryKey: keys.settings, queryFn: api.getSettings, staleTime: Infinity });
+}
+
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.updateSettings,
+    onSuccess: (saved) => qc.setQueryData(keys.settings, saved),
+  });
+}
+
+export function usePairingInfo(enabled = true) {
+  return useQuery({ queryKey: keys.pairing, queryFn: api.getPairingInfo, enabled });
+}
+
+export function useRegenerateToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.regenerateToken,
+    onSuccess: (info) => qc.setQueryData(keys.pairing, info),
+  });
+}
+
+/** Estado de la sincronización; se actualiza con el evento `sync-status` que emite Rust. */
+export function useSyncStatus() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const unlisten = listen<SyncStatus>("sync-status", (e) => qc.setQueryData(keys.syncStatus, e.payload));
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [qc]);
+  return useQuery({ queryKey: keys.syncStatus, queryFn: api.getSyncStatus, staleTime: Infinity });
+}
+
+export function useSyncNow() {
+  return useMutation({ mutationFn: api.syncNow });
 }

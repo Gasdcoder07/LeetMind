@@ -23,3 +23,13 @@ export const SORT_OPTIONS: Option[] = [
   { value: "addedAt", label: "Más recientes" },
   { value: "difficulty", label: "Por dificultad" },
 ];
+
+export const SYNC_INTERVAL_OPTIONS: Option[] = [15, 30, 60, 120].map((m) => ({
+  value: String(m),
+  label: m < 60 ? `${m} minutos` : m === 60 ? "1 hora" : `${m / 60} horas`,
+}));
+
+export const NOTIFY_COUNT_OPTIONS: Option[] = [1, 2, 3].map((n) => ({
+  value: String(n),
+  label: n === 1 ? "1 problema" : `${n} problemas`,
+}));
