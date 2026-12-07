@@ -14,6 +14,9 @@ export default defineConfig(() => ({
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },
   },
+  // Solo escanear la app: si Vite recorre los HTML de `extension/`, pre-empaqueta
+  // `react-dom` desde `extension/node_modules` y quedan dos copias de React.
+  optimizeDeps: { entries: ["index.html"] },
   // Opciones para `tauri dev` / `tauri build`
   clearScreen: false,
   server: {

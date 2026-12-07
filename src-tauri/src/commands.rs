@@ -1,5 +1,6 @@
 //! Comandos Tauri (UI → Rust).
 
+use crate::backup::{self, ImportSummary};
 use crate::db::{Db, NewProblem, Problem, ProblemFilter, ProblemPatch, Tag};
 use crate::error::AppError;
 use crate::leetcode::{self, LeetCodeClient};
@@ -8,7 +9,7 @@ use crate::sync::{self, SyncStatus};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
 use tokio::sync::Notify;
 
@@ -172,6 +173,46 @@ pub async fn retry_metadata(app: AppHandle, state: State<'_, AppState>) -> Resul
     Ok(n)
 }
 
+/// Respaldo de toda la lista en JSON (RF15). Devuelve el JSON y cuántos problemas lleva.
+pub fn export_json_impl(state: &AppState) -> Result<(String, usize), AppError> {
+    let backup = backup::build(state.db.list(&ProblemFilter::default())?, crate::db::now_secs());
+    let json = serde_json::to_string_pretty(&backup)
+        .map_err(|e| AppError::File(format!("no se pudo generar el respaldo: {e}")))?;
+    Ok((json, backup.problems.len()))
+}
+
+/// Importa un respaldo fusionándolo con la lista (ver `backup`).
+pub fn import_json_impl(state: &AppState, json: &str) -> Result<ImportSummary, AppError> {
+    state.db.import(&backup::parse(json)?)
+}
+
+#[tauri::command]
+pub fn export_json(state: State<'_, AppState>, path: String) -> Result<usize, AppError> {
+    let (json, count) = export_json_impl(&state)?;
+    std::fs::write(&path, json).map_err(|e| AppError::File(format!("no se pudo escribir {path}: {e}")))?;
+    Ok(count)
+}
+
+#[tauri::command]
+pub fn import_json(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<ImportSummary, AppError> {
+    let json = std::fs::read_to_string(&path).map_err(|e| AppError::File(format!("no se pudo leer {path}: {e}")))?;
+    let summary = import_json_impl(&state, &json)?;
+    if summary.added + summary.merged > 0 {
+        changed(&app);
+        // Los que llegaron sin metadatos se piden ya a LeetCode, sin bloquear la importación.
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let state = app.state::<AppState>();
+            if let Ok(n) = retry_metadata_impl(&state).await {
+                if n > 0 {
+                    changed(&app);
+                }
+            }
+        });
+    }
+    Ok(summary)
+}
+
 /// Valida y aplica los ajustes nuevos. Devuelve los ajustes normalizados y si hay que
 /// despertar al scheduler (cambió el usuario o el intervalo de sincronización).
 pub fn update_settings_impl(state: &AppState, new: Settings) -> Result<(Settings, bool), AppError> {
@@ -298,6 +339,21 @@ pub(crate) mod tests {
             add_problem_impl(&state, input("leetcode.com/problems/two-sum")).await,
             Err(AppError::Duplicate(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn export_then_import_merges() {
+        let state = offline_state();
+        add_problem_impl(&state, input("two-sum")).await.unwrap();
+        let (json, count) = export_json_impl(&state).unwrap();
+        assert_eq!(count, 1);
+
+        let other = offline_state();
+        add_problem_impl(&other, input("lru-cache")).await.unwrap();
+        let s = import_json_impl(&other, &json).unwrap();
+        assert_eq!(s, ImportSummary { added: 1, merged: 0, unchanged: 0 });
+        assert_eq!(other.db.list(&ProblemFilter::default()).unwrap().len(), 2);
+        assert!(matches!(import_json_impl(&other, "{}"), Err(AppError::Invalid(_))));
     }
 
     #[test]

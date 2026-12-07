@@ -1,5 +1,6 @@
 //! Conexión SQLite, migraciones y repositorio de problemas.
 
+use crate::backup::{BackupProblem, ImportSummary};
 use crate::error::AppError;
 use crate::leetcode::{AcSubmission, QuestionMeta};
 use rusqlite::{params, params_from_iter, types::Value, Connection, OptionalExtension};
@@ -112,8 +113,8 @@ pub struct ProblemPatch {
     pub note: Option<String>,
 }
 
-const STATUSES: [&str; 3] = ["todo", "solved", "archived"];
-const DIFFICULTIES: [&str; 3] = ["Easy", "Medium", "Hard"];
+pub(crate) const STATUSES: [&str; 3] = ["todo", "solved", "archived"];
+pub(crate) const DIFFICULTIES: [&str; 3] = ["Easy", "Medium", "Hard"];
 
 fn validate_priority(p: i64) -> Result<(), AppError> {
     if (0..=2).contains(&p) {
@@ -197,19 +198,7 @@ impl Db {
         if changed == 0 {
             return Err(AppError::NotFound);
         }
-        tx.execute("DELETE FROM problem_tags WHERE problem_id = ?1", [id])?;
-        for tag in &meta.topic_tags {
-            tx.execute(
-                "INSERT INTO tags (slug, name) VALUES (?1, ?2)
-                 ON CONFLICT(slug) DO UPDATE SET name = excluded.name",
-                params![tag.slug, tag.name],
-            )?;
-            tx.execute(
-                "INSERT OR IGNORE INTO problem_tags (problem_id, tag_id)
-                 SELECT ?1, id FROM tags WHERE slug = ?2",
-                params![id, tag.slug],
-            )?;
-        }
+        replace_tags(&tx, id, meta.topic_tags.iter().map(|t| (t.slug.as_str(), t.name.as_str())))?;
         tx.commit()?;
         get_by_id(&conn, id)?.ok_or(AppError::NotFound)
     }
@@ -376,6 +365,83 @@ impl Db {
         Ok(todo)
     }
 
+    /// Importa un respaldo ya validado por `backup::parse`, fusionando por slug (RF15).
+    /// Todo va en una transacción: o se importa entero o nada.
+    pub fn import(&self, items: &[BackupProblem]) -> Result<ImportSummary, AppError> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        let mut summary = ImportSummary::default();
+        for p in items {
+            let existing = tx
+                .query_row(
+                    "SELECT id, note, status, added_at, metadata_ok FROM problems WHERE slug = ?1",
+                    [&p.slug],
+                    |r| {
+                        Ok((
+                            r.get::<_, i64>(0)?,
+                            r.get::<_, Option<String>>(1)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, i64>(3)?,
+                            r.get::<_, bool>(4)?,
+                        ))
+                    },
+                )
+                .optional()?;
+
+            let Some((id, note, status, added_at, metadata_ok)) = existing else {
+                tx.execute(
+                    "INSERT INTO problems (slug, frontend_id, title, difficulty, is_paid, priority, status, note,
+                                           source, added_at, solved_at, metadata_ok)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    params![
+                        p.slug, p.frontend_id, p.title, p.difficulty, p.is_paid, p.priority, p.status, p.note,
+                        p.source, p.added_at, p.solved_at, p.metadata_ok
+                    ],
+                )?;
+                if p.metadata_ok {
+                    let id = tx.last_insert_rowid();
+                    replace_tags(&tx, id, p.tags.iter().map(|t| (t.slug.as_str(), t.name.as_str())))?;
+                }
+                summary.added += 1;
+                continue;
+            };
+
+            // Ya existe: se conserva lo de la app y solo se completa lo que falta.
+            let mut changed = false;
+            if note.is_none() && p.note.is_some() {
+                tx.execute("UPDATE problems SET note = ?1 WHERE id = ?2", params![p.note, id])?;
+                changed = true;
+            }
+            if !metadata_ok && p.metadata_ok {
+                tx.execute(
+                    "UPDATE problems SET frontend_id = ?1, title = ?2, difficulty = ?3, is_paid = ?4, metadata_ok = 1
+                     WHERE id = ?5",
+                    params![p.frontend_id, p.title, p.difficulty, p.is_paid, id],
+                )?;
+                replace_tags(&tx, id, p.tags.iter().map(|t| (t.slug.as_str(), t.name.as_str())))?;
+                changed = true;
+            }
+            if p.added_at < added_at {
+                tx.execute("UPDATE problems SET added_at = ?1 WHERE id = ?2", params![p.added_at, id])?;
+                changed = true;
+            }
+            if status == "todo" && p.status == "solved" {
+                tx.execute(
+                    "UPDATE problems SET status = 'solved', solved_at = ?1 WHERE id = ?2",
+                    params![p.solved_at, id],
+                )?;
+                changed = true;
+            }
+            if changed {
+                summary.merged += 1;
+            } else {
+                summary.unchanged += 1;
+            }
+        }
+        tx.commit()?;
+        Ok(summary)
+    }
+
     /// Tags que tienen al menos un problema, para el filtro.
     pub fn list_tags(&self) -> Result<Vec<Tag>, AppError> {
         let conn = self.conn();
@@ -385,6 +451,24 @@ impl Db {
         let rows = stmt.query_map([], |r| Ok(Tag { slug: r.get(0)?, name: r.get(1)? }))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
+}
+
+/// Reemplaza los tags de un problema, creando los que falten.
+fn replace_tags<'a>(conn: &Connection, id: i64, tags: impl Iterator<Item = (&'a str, &'a str)>) -> Result<(), AppError> {
+    conn.execute("DELETE FROM problem_tags WHERE problem_id = ?1", [id])?;
+    for (slug, name) in tags {
+        conn.execute(
+            "INSERT INTO tags (slug, name) VALUES (?1, ?2)
+             ON CONFLICT(slug) DO UPDATE SET name = excluded.name",
+            params![slug, name],
+        )?;
+        conn.execute(
+            "INSERT OR IGNORE INTO problem_tags (problem_id, tag_id)
+             SELECT ?1, id FROM tags WHERE slug = ?2",
+            params![id, slug],
+        )?;
+    }
+    Ok(())
 }
 
 fn row_to_problem(r: &rusqlite::Row<'_>) -> rusqlite::Result<Problem> {

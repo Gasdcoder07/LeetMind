@@ -36,7 +36,7 @@ El directorio del proyecto está vacío. En la máquina ya están Node 22 y Rust
 - RF14. Opción para que la app arranque al iniciar sesión.
 
 **Datos**
-- RF15. Exportar e importar la lista en JSON, como respaldo.
+- RF15. Exportar e importar la lista en JSON, como respaldo. Importar fusiona por slug: agrega los nuevos y, en los que ya existen, solo completa lo que falta (nota vacía, metadatos, fecha de agregado anterior, pendiente → resuelto); nunca sobrescribe.
 
 ## Requisitos no funcionales (RNF)
 - RNF1. Funciona sin conexión: todo vive en SQLite local y solo la captura y la sincronización necesitan red.
@@ -99,7 +99,7 @@ Los ajustes (username, intervalo de sync, hora de la notificación, token, autos
 - Si la app está cerrada, la extensión ofrece abrirla con el deep link `leetminder://add?slug=...` (`tauri-plugin-deep-link`).
 
 ### Comandos Tauri (UI → Rust)
-`list_problems(filter)`, `add_problem(input)`, `update_problem(id, patch)`, `delete_problem(id)`, `sync_now()`, `get_stats()`, `export_json()`, `import_json(data)`. Rust emite el evento `problems-changed` para que la UI se refresque cuando la extensión o la sincronización cambian algo.
+`list_problems(filter)`, `add_problem(input)`, `update_problem(id, patch)`, `delete_problem(id)`, `sync_now()`, `export_json(path)`, `import_json(path)`. Las estadísticas se calculan en el frontend (`src/lib/stats.ts`), sin comando `get_stats()`. Rust emite el evento `problems-changed` para que la UI se refresque cuando la extensión o la sincronización cambian algo.
 
 ---
 

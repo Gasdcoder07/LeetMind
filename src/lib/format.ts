@@ -1,4 +1,4 @@
-import type { AppError, Problem } from "./types";
+import type { AppError, ImportSummary, Problem } from "./types";
 
 /** "1. Two Sum", o el slug si aún no hay metadatos. */
 export function problemLabel(p: Pick<Problem, "frontendId" | "title" | "slug">): string {
@@ -28,4 +28,24 @@ export function relativeTime(unixSecs: number, now = Date.now()): string {
   if (abs < 86400 * 30) return rtf.format(Math.round(diff / 86400), "day");
   if (abs < 86400 * 365) return rtf.format(Math.round(diff / (86400 * 30)), "month");
   return rtf.format(Math.round(diff / (86400 * 365)), "year");
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Aviso tras importar un respaldo: "2 nuevos, 1 completado". */
+export function importSummaryText({ added, merged, unchanged }: ImportSummary): string {
+  if (added + merged === 0) {
+    return unchanged > 0 ? "Nada que importar: ya tenías todos esos problemas." : "El respaldo está vacío.";
+  }
+  const parts = [];
+  if (added > 0) parts.push(plural(added, "nuevo", "nuevos"));
+  if (merged > 0) parts.push(plural(merged, "completado", "completados"));
+  if (unchanged > 0) parts.push(plural(unchanged, "sin cambios", "sin cambios"));
+  return `Importado: ${parts.join(", ")}.`;
+}
+
+/** Nombre sugerido para el respaldo: `leetminder-2026-12-04.json` (fecha local). */
+export function backupFileName(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `leetminder-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`;
 }

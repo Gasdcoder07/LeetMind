@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import type { AddProblemInput, PairingInfo, Problem, ProblemFilter, ProblemPatch, Settings, SyncStatus, Tag } from "./types";
-import { problemUrl } from "./format";
+import type { AddProblemInput, ImportSummary, PairingInfo, Problem, ProblemFilter, ProblemPatch, Settings, SyncStatus, Tag } from "./types";
+import { backupFileName, problemUrl } from "./format";
 
 // --- wrappers de invoke() ---
 
@@ -22,6 +23,8 @@ export const api = {
   getSyncStatus: () => invoke<SyncStatus>("get_sync_status"),
   getPairingInfo: () => invoke<PairingInfo>("get_pairing_info"),
   regenerateToken: () => invoke<PairingInfo>("regenerate_token"),
+  exportJson: (path: string) => invoke<number>("export_json", { path }),
+  importJson: (path: string) => invoke<ImportSummary>("import_json", { path }),
   openProblem: (slug: string) => openUrl(problemUrl(slug)),
 };
 
@@ -253,6 +256,39 @@ export function useSyncStatus() {
     };
   }, [qc]);
   return useQuery({ queryKey: keys.syncStatus, queryFn: api.getSyncStatus, staleTime: Infinity });
+}
+
+// --- respaldo en JSON (RF15) ---
+
+const JSON_FILTER = [{ name: "Respaldo de LeetMinder", extensions: ["json"] }];
+
+/** Pide dónde guardar y exporta. Devuelve cuántos problemas se guardaron, o `null` si se canceló. */
+export function useExportJson() {
+  return useMutation({
+    mutationFn: async () => {
+      // Lo que aún se puede deshacer no debe acabar en el respaldo.
+      await flushDeletes();
+      const path = await saveDialog({ defaultPath: backupFileName(), filters: JSON_FILTER });
+      return path ? api.exportJson(path) : null;
+    },
+  });
+}
+
+/** Pide un archivo y lo importa (fusiona). Devuelve el resumen, o `null` si se canceló. */
+export function useImportJson() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: async () => {
+      const path = await openDialog({ multiple: false, directory: false, filters: JSON_FILTER });
+      if (!path) return null;
+      // Un borrado pendiente se aplicaría después y quitaría lo que el respaldo trae de vuelta.
+      await flushDeletes();
+      return api.importJson(path);
+    },
+    onSuccess: (summary) => {
+      if (summary) invalidate();
+    },
+  });
 }
 
 export function useSyncNow() {

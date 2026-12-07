@@ -8,13 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useDialogOrigin } from "@/hooks/useDialogOrigin";
-import { usePairingInfo, useRegenerateToken, useSettings, useUpdateSettings } from "@/lib/api";
-import { errorMessage } from "@/lib/format";
+import { useExportJson, useImportJson, usePairingInfo, useRegenerateToken, useSettings, useUpdateSettings } from "@/lib/api";
+import { errorMessage, importSummaryText } from "@/lib/format";
 import { cn } from "cn";
 import type { Settings } from "@/lib/types";
 import { SimpleSelect } from "./SimpleSelect";
 import { NOTIFY_COUNT_OPTIONS, SYNC_INTERVAL_OPTIONS } from "./options";
 import { PairingSection } from "./PairingSection";
+import { BackupSection } from "./BackupSection";
 
 interface ToggleProps {
   id: string;
@@ -212,7 +213,7 @@ export function SettingsForm({ initial, pending, error, onSubmit, children }: Fo
               checked={autostart}
               onChange={setAutostart}
             />
-            {children && <div className="border-t pt-4">{children}</div>}
+            {children && <div className="grid gap-4 border-t pt-4">{children}</div>}
           </Panel>
         </div>
       </Tabs>
@@ -243,6 +244,8 @@ export function SettingsDialog({ open, onOpenChange: setOpen, onSaved }: Props) 
   const update = useUpdateSettings();
   const { data: pairing } = usePairingInfo(open);
   const regenerate = useRegenerateToken();
+  const exportJson = useExportJson();
+  const importJson = useImportJson();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const origin = useDialogOrigin(open, () => buttonRef.current);
 
@@ -282,6 +285,26 @@ export function SettingsDialog({ open, onOpenChange: setOpen, onSaved }: Props) 
                 })
               }
             >
+              <BackupSection
+                exporting={exportJson.isPending}
+                importing={importJson.isPending}
+                onExport={() =>
+                  exportJson.mutate(undefined, {
+                    onSuccess: (n) => {
+                      if (n !== null) toast.success(`Respaldo guardado: ${n} ${n === 1 ? "problema" : "problemas"}.`);
+                    },
+                    onError: (e) => toast.error(errorMessage(e)),
+                  })
+                }
+                onImport={() =>
+                  importJson.mutate(undefined, {
+                    onSuccess: (summary) => {
+                      if (summary) toast.success(importSummaryText(summary));
+                    },
+                    onError: (e) => toast.error(errorMessage(e)),
+                  })
+                }
+              />
               {pairing && (
                 <PairingSection
                   info={pairing}

@@ -7,7 +7,7 @@ Requisitos y diseño: [`docs/REQUISITOS.md`](docs/REQUISITOS.md).
 - [x] **Fase 1 – MVP**: agregar por URL/slug con metadatos de GraphQL, lista con filtros y orden, marcar resuelto, editar nota/prioridad, archivar, eliminar, abrir en el navegador.
 - [x] **Fase 2 – Automatización**: sincronización por username (los pendientes resueltos en LeetCode se marcan solos), ícono en la bandeja con contador, notificación diaria con sugerencias y arranque con la sesión.
 - [x] Fase 3 – Extensión del navegador: API local, extensión y deep link `leetminder://` (falta la verificación manual).
-- [ ] Fase 4 – Pulido y empaquetado
+- [x] Fase 4 – Pulido: exportar e importar la lista en JSON (Ajustes › General › Respaldo) y paquetes `.AppImage`, `.deb` y `.rpm` (falta la verificación manual).
 
 ## Desarrollo
 Dependencias del sistema (Fedora): `webkit2gtk4.1-devel openssl-devel libappindicator-gtk3-devel librsvg2-devel`.
@@ -18,6 +18,7 @@ npm run tauri dev       # app en modo desarrollo
 npm test                # tests de UI (Vitest)
 cd src-tauri && cargo test                     # tests de Rust
 cd src-tauri && cargo test -- --include-ignored  # + test contra la API real de LeetCode
+npm run tauri build     # paquetes en src-tauri/target/release/bundle/ (.AppImage, .deb, .rpm)
 ```
 
 La base de datos vive en `~/.local/share/com.leetminder.app/leetminder.db`.

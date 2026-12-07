@@ -22,6 +22,8 @@ pub enum AppError {
     Notify(String),
     #[error("token de emparejamiento inválido; cópialo de nuevo desde Ajustes")]
     Unauthorized,
+    #[error("{0}")]
+    File(String),
 }
 
 impl From<crate::leetcode::LeetCodeError> for AppError {
@@ -53,6 +55,7 @@ impl AppError {
             AppError::Settings(_) => "settings",
             AppError::Notify(_) => "notify",
             AppError::Unauthorized => "unauthorized",
+            AppError::File(_) => "file",
         }
     }
 }

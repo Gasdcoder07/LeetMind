@@ -68,6 +68,16 @@ export interface PairingInfo {
   listening: boolean;
 }
 
+/** Resultado de `import_json` (RF15): el respaldo se fusiona por slug. */
+export interface ImportSummary {
+  /** Problemas nuevos. */
+  added: number;
+  /** Ya estaban y se completaron con datos del archivo. */
+  merged: number;
+  /** Ya estaban y no cambiaron. */
+  unchanged: number;
+}
+
 /** Estado de la sincronización (`sync.rs`), emitido en el evento `sync-status`. */
 export interface SyncStatus {
   running: boolean;
@@ -79,7 +89,7 @@ export interface SyncStatus {
 
 /** Error serializado desde Rust (`AppError`). */
 export interface AppError {
-  kind: "duplicate" | "invalid" | "not_found" | "unknown_problem" | "db" | "network" | "user_not_found" | "settings" | "notify" | "unauthorized";
+  kind: "duplicate" | "invalid" | "not_found" | "unknown_problem" | "db" | "network" | "user_not_found" | "settings" | "notify" | "unauthorized" | "file";
   message: string;
 }
 

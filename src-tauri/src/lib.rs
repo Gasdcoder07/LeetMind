@@ -1,3 +1,4 @@
+mod backup;
 mod commands;
 mod db;
 mod deeplink;
@@ -29,6 +30,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| tray::show_main(app)))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_autostart::Builder::new().arg(MINIMIZED_ARG).build())
         .setup(|app| {
@@ -88,6 +90,8 @@ pub fn run() {
             commands::get_sync_status,
             commands::get_pairing_info,
             commands::regenerate_token,
+            commands::export_json,
+            commands::import_json,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar LeetMinder");
