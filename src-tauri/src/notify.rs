@@ -40,6 +40,19 @@ pub fn should_notify(now: NaiveDateTime, notify_time: NaiveTime, last_date: Opti
     now.time() >= notify_time && last_date != Some(now.date())
 }
 
+/// Notificación con los datos comunes de la app.
+fn base() -> Notification {
+    let mut n = Notification::new();
+    n.appname("LeetMinder")
+        // Linux: ícono del tema con el nombre del ejecutable (lo instalan el .deb y el .rpm).
+        .auto_icon();
+    // Windows: el instalador crea el acceso directo con este AUMID; sin él el aviso
+    // sale a nombre de PowerShell.
+    #[cfg(windows)]
+    n.app_id("com.leetminder.app");
+    n
+}
+
 /// Muestra la notificación con las sugerencias de hoy. Devuelve cuántos problemas
 /// sugirió: sin pendientes no notifica y devuelve 0.
 pub fn show_suggestions(app: &AppHandle) -> Result<usize, AppError> {
@@ -50,12 +63,9 @@ pub fn show_suggestions(app: &AppHandle) -> Result<usize, AppError> {
         return Ok(0);
     }
 
-    let handle = Notification::new()
-        .appname("LeetMinder")
+    let handle = base()
         .summary("Sugerencia de hoy")
         .body(&suggestion_body(&problems))
-        // Ícono del tema con el nombre del ejecutable (lo instalan el .deb y el .rpm).
-        .auto_icon()
         // "default" es el clic en el cuerpo de la notificación.
         .action("default", "Abrir")
         .action("open", "Abrir")
@@ -76,12 +86,7 @@ pub fn show_suggestions(app: &AppHandle) -> Result<usize, AppError> {
 
 /// Aviso simple sin acciones (resultado de un deep link, por ejemplo).
 pub fn show_message(summary: &str, body: &str) {
-    let res = Notification::new()
-        .appname("LeetMinder")
-        .summary(summary)
-        .body(body)
-        .auto_icon()
-        .show();
+    let res = base().summary(summary).body(body).show();
     if let Err(e) = res {
         eprintln!("[notify] {e}");
     }

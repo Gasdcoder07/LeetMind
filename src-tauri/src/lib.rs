@@ -93,8 +93,15 @@ pub fn run() {
             commands::export_json,
             commands::import_json,
         ])
-        .run(tauri::generate_context!())
-        .expect("error al iniciar LeetMinder");
+        .build(tauri::generate_context!())
+        .expect("error al iniciar LeetMinder")
+        .run(|_app, _event| {
+            // macOS: al pulsar el ícono del Dock con la ventana oculta, se vuelve a mostrar.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                tray::show_main(_app);
+            }
+        });
 }
 
 #[cfg(test)]

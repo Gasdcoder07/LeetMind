@@ -1,0 +1,143 @@
+# Release: instaladores para Linux, macOS (universal) y Windows + zips de la extensión.
+# Se dispara con un tag `vX.Y.Z` (o a mano) y deja la release en BORRADOR para revisarla
+# y publicarla desde GitHub. El flujo completo está en docs/RELEASE.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de la release (vX.Y.Z); se crea sobre el commit elegido si no existe"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  create-release:
+    name: Crear release (borrador)
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comprobar que las versiones coinciden con el tag
+        run: |
+          want="${TAG#v}"
+          app=$(node -p "require('./package.json').version")
+          ext=$(node -p "require('./extension/package.json').version")
+          cargo=$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)
+          echo "tag=$want package.json=$app Cargo.toml=$cargo extension=$ext"
+          ok=true
+          for v in "$app" "$cargo" "$ext"; do
+            [ "$v" = "$want" ] || ok=false
+          done
+          if [ "$ok" != true ]; then
+            echo "::error::Las versiones no coinciden con el tag $TAG (ver docs/RELEASE.md)"
+            exit 1
+          fi
+
+      - name: Crear la release en borrador
+        id: release
+        run: |
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+            --title "LeetMinder $TAG" --generate-notes
+          id=$(gh api "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04: glibc más antigua, así el AppImage corre en más distros.
+          - name: Linux
+            platform: ubuntu-22.04
+            args: ""
+          - name: macOS universal
+            platform: macos-latest
+            args: "--target universal-apple-darwin"
+          - name: Windows
+            platform: windows-latest
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias del sistema (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - run: npm ci
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # --- Firma (pendiente): cargar los secrets en el repo y descomentar. ---
+          # macOS (Developer ID + notarización):
+          # APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}                 # .p12 en base64
+          # APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          # APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}       # "Developer ID Application: …"
+          # APPLE_ID: ${{ secrets.APPLE_ID }}
+          # APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}                       # contraseña de app
+          # APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Windows: configurar bundle.windows.certificateThumbprint (o signCommand)
+          # en tauri.conf.json e importar el certificado en un paso previo.
+        with:
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          args: ${{ matrix.args }}
+
+      - name: Tamaño del binario (RNF2, < 15 MB)
+        if: runner.os == 'Linux'
+        run: |
+          size=$(stat -c %s src-tauri/target/release/leetminder)
+          echo "Binario: $((size / 1024 / 1024)) MB ($size bytes)"
+          if [ "$size" -gt $((15 * 1024 * 1024)) ]; then
+            echo "::warning::El binario supera 15 MB (RNF2)"
+          fi
+
+  extension:
+    name: Extensión (zips)
+    needs: create-release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run zip
+      - run: npm run zip:firefox
+      - name: Subir los zips a la release
+        run: gh release upload "$TAG" .output/*.zip --clobber
